@@ -8,7 +8,8 @@ import { nanoid } from 'nanoid';
 const app = express();
 const httpServer = createServer(app);
 
-const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+const clientUrl =
+  process.env.CLIENT_URL || 'https://youtube-watch-party-coral.vercel.app';
 
 const io = new Server(httpServer, {
   cors: {
@@ -17,7 +18,14 @@ const io = new Server(httpServer, {
   }
 });
 
-app.use(cors({ origin: clientUrl }));
+app.use(
+  cors({
+    origin: clientUrl,
+    methods: ['GET', 'POST'],
+    credentials: true
+  })
+);
+
 app.use(express.json());
 
 const rooms = new Map();
@@ -35,15 +43,10 @@ function makeRoom(hostSocketId, username, videoId = 'dQw4w9WgXcQ') {
 
   const room = {
     id: roomId,
-
     hostId: userId,
-
     videoId,
-
     playState: 'paused',
-
     currentTime: 0,
-
     updatedAt: Date.now(),
 
     participants: new Map([
@@ -67,13 +70,6 @@ function makeRoom(hostSocketId, username, videoId = 'dQw4w9WgXcQ') {
   };
 }
 
-
-/*
- * IMPORTANT
- *
- * If video is playing, calculate the current position
- * from updatedAt so a new user joins at the correct time.
- */
 function getCurrentTime(room) {
 
   if (room.playState !== 'playing') {
@@ -86,26 +82,19 @@ function getCurrentTime(room) {
   return room.currentTime + elapsed;
 }
 
-
 function publicRoom(room) {
 
   return {
-
     roomId: room.id,
-
     videoId: room.videoId,
-
     playState: room.playState,
-
     currentTime: getCurrentTime(room),
 
     participants: [
       ...room.participants.values()
     ].map(({ socketId, ...user }) => user)
-
   };
 }
-
 
 function isController(room, userId) {
 
@@ -121,12 +110,10 @@ function isController(room, userId) {
   );
 }
 
-
 function isHost(room, userId) {
 
   return room?.hostId === userId;
 }
-
 
 function sendState(room) {
 
@@ -137,7 +124,6 @@ function sendState(room) {
       publicRoom(room)
     );
 }
-
 
 /*
  * HEALTH
@@ -150,7 +136,6 @@ app.get('/health', (_, res) => {
   });
 
 });
-
 
 /*
  * GET ROOM
@@ -176,9 +161,7 @@ app.get('/api/rooms/:roomId', (req, res) => {
 
 });
 
-
 io.on('connection', socket => {
-
 
   /*
    * CREATE ROOM
@@ -221,7 +204,6 @@ io.on('connection', socket => {
 
     }
   );
-
 
   /*
    * JOIN ROOM
@@ -272,7 +254,6 @@ io.on('connection', socket => {
         userId
       };
 
-
       socket.to(room.id).emit(
         'user_joined',
         {
@@ -284,11 +265,6 @@ io.on('connection', socket => {
         }
       );
 
-
-      /*
-       * New participant gets the CURRENT
-       * playback position.
-       */
       ack?.({
         ok: true,
         roomId: room.id,
@@ -299,11 +275,8 @@ io.on('connection', socket => {
     }
   );
 
-
   /*
    * PLAY
-   *
-   * ONLY Host / Moderator
    */
   socket.on(
     'play',
@@ -328,15 +301,10 @@ io.on('connection', socket => {
 
       }
 
-
-      /*
-       * Preserve current position before playing.
-       */
       room.currentTime =
         getCurrentTime(room);
 
       room.playState = 'playing';
-
       room.updatedAt = Date.now();
 
       sendState(room);
@@ -348,11 +316,8 @@ io.on('connection', socket => {
     }
   );
 
-
   /*
    * PAUSE
-   *
-   * ONLY Host / Moderator
    */
   socket.on(
     'pause',
@@ -377,17 +342,12 @@ io.on('connection', socket => {
 
       }
 
-
-      /*
-       * Save exact position at pause.
-       */
       room.currentTime =
         Number.isFinite(Number(time))
           ? Number(time)
           : getCurrentTime(room);
 
       room.playState = 'paused';
-
       room.updatedAt = Date.now();
 
       sendState(room);
@@ -399,11 +359,8 @@ io.on('connection', socket => {
     }
   );
 
-
   /*
    * SEEK
-   *
-   * ONLY Host / Moderator
    */
   socket.on(
     'seek',
@@ -443,9 +400,7 @@ io.on('connection', socket => {
 
       }
 
-
       room.currentTime = newTime;
-
       room.updatedAt = Date.now();
 
       sendState(room);
@@ -457,11 +412,8 @@ io.on('connection', socket => {
     }
   );
 
-
   /*
    * CHANGE VIDEO
-   *
-   * ONLY Host / Moderator
    */
   socket.on(
     'change_video',
@@ -499,9 +451,7 @@ io.on('connection', socket => {
         videoId.trim();
 
       room.currentTime = 0;
-
       room.playState = 'paused';
-
       room.updatedAt = Date.now();
 
       sendState(room);
@@ -513,11 +463,8 @@ io.on('connection', socket => {
     }
   );
 
-
   /*
    * ASSIGN ROLE
-   *
-   * ONLY HOST
    */
   socket.on(
     'assign_role',
@@ -541,7 +488,6 @@ io.on('connection', socket => {
 
       }
 
-
       if (
         !roles.has(role) ||
         role === 'Host'
@@ -553,7 +499,6 @@ io.on('connection', socket => {
         });
 
       }
-
 
       const participant =
         room.participants.get(userId);
@@ -567,9 +512,7 @@ io.on('connection', socket => {
 
       }
 
-
       participant.role = role;
-
 
       io
         .to(room.id)
@@ -584,10 +527,6 @@ io.on('connection', socket => {
           }
         );
 
-
-      /*
-       * Send fresh state after role change.
-       */
       sendState(room);
 
       ack?.({
@@ -597,11 +536,8 @@ io.on('connection', socket => {
     }
   );
 
-
   /*
    * REMOVE PARTICIPANT
-   *
-   * ONLY HOST
    */
   socket.on(
     'remove_participant',
@@ -625,7 +561,6 @@ io.on('connection', socket => {
 
       }
 
-
       if (userId === currentUserId) {
 
         return ack?.({
@@ -635,7 +570,6 @@ io.on('connection', socket => {
         });
 
       }
-
 
       const participant =
         room.participants.get(userId);
@@ -650,9 +584,7 @@ io.on('connection', socket => {
 
       }
 
-
       room.participants.delete(userId);
-
 
       io
         .to(room.id)
@@ -665,7 +597,6 @@ io.on('connection', socket => {
           }
         );
 
-
       const targetSocket =
         io.sockets.sockets.get(
           participant.socketId
@@ -677,14 +608,12 @@ io.on('connection', socket => {
         'removed_from_room'
       );
 
-
       ack?.({
         ok: true
       });
 
     }
   );
-
 
   /*
    * LEAVE
@@ -702,7 +631,6 @@ io.on('connection', socket => {
     }
   );
 
-
   /*
    * DISCONNECT
    */
@@ -717,7 +645,6 @@ io.on('connection', socket => {
 
 });
 
-
 function leave(socket) {
 
   const {
@@ -730,15 +657,12 @@ function leave(socket) {
 
   if (!room) return;
 
-
   const participant =
     room.participants.get(userId);
 
   if (!participant) return;
 
-
   room.participants.delete(userId);
-
 
   if (room.participants.size === 0) {
 
@@ -746,7 +670,6 @@ function leave(socket) {
 
     return;
   }
-
 
   /*
    * If Host leaves,
@@ -765,7 +688,6 @@ function leave(socket) {
 
     next.role = 'Host';
 
-
     io
       .to(roomId)
       .emit(
@@ -778,7 +700,6 @@ function leave(socket) {
       );
 
   }
-
 
   io
     .to(roomId)
@@ -794,10 +715,8 @@ function leave(socket) {
 
 }
 
-
 const port =
   Number(process.env.PORT) || 10000;
-
 
 httpServer.listen(
   port,
